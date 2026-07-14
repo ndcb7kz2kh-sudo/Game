@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Phone Battle Runner</title>
+<style>
+  :root{
+    --bg:#09111f;
+    --panel:rgba(10,18,32,.72);
+    --line:rgba(255,255,255,.12);
+    --text:#f7fbff;
+    --muted:#9fb0c7;
+    --accent:#38bdf8;
+    --danger:#fb7185;
+    --good:#34d399;
+    --gold:#fbbf24;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{
+    margin:0;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:radial-gradient(circle at 50% 25%,#142744 0,#08101d 62%,#040914 100%);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    color:var(--text);
+    touch-action:none;
+  }
+  #gameWrap{
+    position:fixed;
+    inset:0;
+    overflow:hidden;
+  }
+  canvas{
+    display:block;
+    width:100vw;
+    height:100vh;
+    background:linear-gradient(#17223a,#0b1221);
+  }
+  #hud{
+    position:fixed;
+    top:env(safe-area-inset-top,0);
+    left:0;
+    right:0;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    padding:10px 12px;
+    pointer-events:none;
+    gap:8px;
+  }
+  .hudCard{
+    background:var(--panel);
+    border:1px solid var(--line);
+    backdrop-filter:blur(10px);
+    border-radius:16px;
+    padding:8px 10px;
+    box-shadow:0 10px 30px rgba(0,0,0,.22);
+    min-width:92px;
+  }
+  .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  .value{font-size:20px;font-weight:800;line-height:1.05}
+  #healthBar{
+    width:100px;
+    height:8px;
+    background:rgba(255,255,255,.13);
+    border-radius:99px;
+    overflow:hidden;
+    margin-top:5px;
+  }
+  #healthFill{height:100%;width:100%;background:linear-gradient(90deg,var(--good),var(--gold),var(--danger));border-radius:99px}
+  #controls{
+    position:fixed;
+    inset:auto 0 calc(env(safe-area-inset-bottom,0) + 10px) 0;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    padding:0 16px;
+    pointer-events:none;
+  }
+  #stickZone{
+    width:132px;
+    height:132px;
+    border-radius:50%;
+    background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.14);
+    position:relative;
+    pointer-events:auto;
+    box-shadow:inset 0 0 30px rgba(0,0,0,.25);
+  }
+  #stick{
+    position:absolute;
+    left:41px;
+    top:41px;
+    width:50px;
+    height:50px;
+    border-radius:50%;
+    background:rgba(56,189,248,.8);
+    border:2px solid rgba(255,255,255,.75);
+    box-shadow:0 8px 20px rgba(56,189,248,.25);
+  }
+  .actionStack{
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    pointer-events:auto;
+  }
+  button{
+    border:0;
+    color:white;
+    font-weight:900;
+    font-size:14px;
+    letter-spacing:.04em;
+    border-radius:24px;
+    padding:17px 21px;
+    min-width:92px;
+    background:linear-gradient(180deg,#38bdf8,#2563eb);
+    box-shadow:0 12px 28px rgba(37,99,235,.35), inset 0 1px rgba(255,255,255,.25);
+  }
+  button:active{transform:translateY(2px);filter:brightness(.9)}
+  #shootBtn{background:linear-gradient(180deg,#fb7185,#e11d48)}
+  #dashBtn{background:linear-gradient(180deg,#34d399,#059669)}
+  #startScreen,#gameOver{
+    position:fixed;
+    inset:0;
+    display:grid;
+    place-items:center;
+    background:radial-gradient(circle at 50% 20%,rgba(56,189,248,.12),rgba(0,0,0,.76) 58%,rgba(0,0,0,.9));
+    padding:22px;
+  }
+  .modal{
+    width:min(420px,100%);
+    background:rgba(9,17,31,.82);
+    border:1px solid var(--line);
+    backdrop-filter:blur(16px);
+    border-radius:28px;
+    padding:22px;
+    text-align:center;
+    box-shadow:0 30px 80px rgba(0,0,0,.45);
+  }
+  h1{
+    margin:0 0 8px;
+    font-size:34px;
+    line-height:.95;
+    letter-spacing:-.04em;
+  }
+  p{margin:8px 0;color:var(--muted);line-height:1.45}
+  .bigBtn{
+    margin-top:16px;
+    width:100%;
+    font-size:16px;
+    padding:18px 22px;
+  }
+  .tips{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    margin-top:14px;
+    text-align:left;
+  }
+  .tip{
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:10px;
+    background:rgba(255,255,255,.055);
+    color:#dbeafe;
+    font-size:13px;
+  }
+  #gameOver{display:none}
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hudCard">
+      <div class="label">Score</div>
+      <div id="score" class="value">0</div>
+    </div>
+    <div class="hudCard">
+      <div class="label">Wave</div>
+      <div id="wave" class="value">1</div>
+    </div>
+    <div class="hudCard">
+      <div class="label">Health</div>
+      <div id="health" class="value">100</div>
+      <div id="healthBar"><div id="healthFill"></div></div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div id="stickZone"><div id="stick"></div></div>
+    <div class="actionStack">
+      <button id="shootBtn">SHOOT</button>
+      <button id="dashBtn">DASH</button>
+    </div>
+  </div>
+
+  <div id="startScreen">
+    <div class="modal">
+      <h1>Phone Battle Runner</h1>
+      <p>A fast mobile survival game. Move with the left thumbstick, shoot enemies, dash away, and collect glowing coins.</p>
+      <div class="tips">
+        <div class="tip">Left circle = move</div>
+        <div class="tip">Shoot = auto aims</div>
+        <div class="tip">Dash = escape</div>
+        <div class="tip">Coins heal you</div>
+      </div>
+      <button class="bigBtn" id="startBtn">START GAME</button>
+    </div>
+  </div>
+
+  <div id="gameOver">
+    <div class="modal">
+      <h1>Game Over</h1>
+      <p id="finalText">Final score: 0</p>
+      <button class="bigBtn" id="restartBtn">PLAY AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const waveEl = document.getElementById("wave");
+  const healthEl = document.getElementById("health");
+  const healthFill = document.getElementById("healthFill");
+  const startScreen = document.getElementById("startScreen");
+  const gameOver = document.getElementById("gameOver");
+  const finalText = document.getElementById("finalText");
+
+  const stickZone = document.getElementById("stickZone");
+  const stick = document.getElementById("stick");
+  const shootBtn = document.getElementById("shootBtn");
+  const dashBtn = document.getElementById("dashBtn");
+
+  let W = 0, H = 0, DPR = 1;
+  let running = false;
+  let last = 0;
+  let score = 0;
+  let wave = 1;
+  let shake = 0;
+  let shootHeld = false;
+
+  const input = {x:0,y:0,active:false,id:null};
+
+  const player = {
+    x:0,y:0,r:18,speed:235,health:100,angle:0,
+    dashCooldown:0, invincible:0, fireCooldown:0
+  };
+
+  let enemies = [], bullets = [], particles = [], coins = [], stars = [];
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.floor(innerWidth);
+    H = Math.floor(innerHeight);
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    if(!player.x){ player.x = W/2; player.y = H/2; }
+    stars = Array.from({length:90},()=>({
+      x:Math.random()*W,y:Math.random()*H,s:Math.random()*2+0.5,a:Math.random()*0.55+0.15
+    }));
+  }
+  addEventListener("resize", resize, {passive:true});
+  resize();
+
+  function reset(){
+    score = 0; wave = 1; shake = 0;
+    player.x = W/2; player.y = H/2; player.health = 100;
+    player.dashCooldown = 0; player.invincible = 0; player.fireCooldown = 0;
+    enemies = []; bullets = []; particles = []; coins = [];
+    for(let i=0;i<5;i++) spawnEnemy();
+    updateHud();
+  }
+
+  function start(){
+    reset();
+    running = true;
+    startScreen.style.display = "none";
+    gameOver.style.display = "none";
+    last = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  document.getElementById("startBtn").addEventListener("click", start);
+  document.getElementById("restartBtn").addEventListener("click", start);
+
+  function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+  function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+  function rand(min,max){ return Math.random()*(max-min)+min; }
+
+  function spawnEnemy(){
+    const edge = Math.floor(Math.random()*4);
+    let x = edge===0 ? -30 : edge===1 ? W+30 : Math.random()*W;
+    let y = edge===2 ? -30 : edge===3 ? H+30 : Math.random()*H;
+    enemies.push({
+      x,y,r:rand(14,22),
+      speed:rand(58,92) + wave*5,
+      hp:2 + Math.floor(wave/2),
+      maxHp:2 + Math.floor(wave/2),
+      wobble:Math.random()*10
+    });
+  }
+
+  function burst(x,y,color,count=12){
+    for(let i=0;i<count;i++){
+      const a = Math.random()*Math.PI*2;
+      const sp = rand(50,220);
+      particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:rand(.25,.7),max:1,color,r:rand(2,5)});
+    }
+  }
+
+  function shoot(){
+    if(player.fireCooldown > 0) return;
+    player.fireCooldown = 0.18;
+
+    let target = null, best = Infinity;
+    for(const e of enemies){
+      const d = Math.hypot(e.x-player.x,e.y-player.y);
+      if(d < best){ best = d; target = e; }
+    }
+
+    let a = player.angle;
+    if(target) a = Math.atan2(target.y-player.y, target.x-player.x);
+
+    bullets.push({
+      x:player.x + Math.cos(a)*24,
+      y:player.y + Math.sin(a)*24,
+      vx:Math.cos(a)*560,
+      vy:Math.sin(a)*560,
+      r:6,
+      life:0.9
+    });
+    burst(player.x + Math.cos(a)*26, player.y + Math.sin(a)*26, "#38bdf8", 5);
+  }
+
+  function dash(){
+    if(player.dashCooldown > 0) return;
+    player.dashCooldown = 1.15;
+    player.invincible = 0.42;
+
+    const len = Math.hypot(input.x,input.y) || 1;
+    const dx = input.x / len || Math.cos(player.angle);
+    const dy = input.y / len || Math.sin(player.angle);
+    player.x = clamp(player.x + dx*118, player.r, W-player.r);
+    player.y = clamp(player.y + dy*118, player.r, H-player.r);
+    shake = 7;
+    burst(player.x, player.y, "#34d399", 24);
+  }
+
+  shootBtn.addEventListener("touchstart", e=>{ e.preventDefault(); shootHeld = true; shoot(); }, {passive:false});
+  shootBtn.addEventListener("touchend", e=>{ e.preventDefault(); shootHeld = false; }, {passive:false});
+  shootBtn.addEventListener("mousedown", ()=>{ shootHeld = true; shoot(); });
+  shootBtn.addEventListener("mouseup", ()=>shootHeld = false);
+
+  dashBtn.addEventListener("touchstart", e=>{ e.preventDefault(); dash(); }, {passive:false});
+  dashBtn.addEventListener("mousedown", dash);
+
+  function setStickFromTouch(t){
+    const rect = stickZone.getBoundingClientRect();
+    const cx = rect.left + rect.width/2;
+    const cy = rect.top + rect.height/2;
+    let dx = t.clientX - cx;
+    let dy = t.clientY - cy;
+    const max = rect.width/2 - 26;
+    const len = Math.hypot(dx,dy);
+    if(len > max){ dx = dx/len*max; dy = dy/len*max; }
+    input.x = dx / max;
+    input.y = dy / max;
+    stick.style.left = (rect.width/2 - 25 + dx) + "px";
+    stick.style.top = (rect.height/2 - 25 + dy) + "px";
+  }
+
+  stickZone.addEventListener("touchstart", e=>{
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    input.active = true;
+    input.id = t.identifier;
+    setStickFromTouch(t);
+  }, {passive:false});
+
+  stickZone.addEventListener("touchmove", e=>{
+    e.preventDefault();
+    for(const t of e.changedTouches){
+      if(t.identifier === input.id) setStickFromTouch(t);
+    }
+  }, {passive:false});
+
+  stickZone.addEventListener("touchend", e=>{
+    for(const t of e.changedTouches){
+      if(t.identifier === input.id) resetStick();
+    }
+  }, {passive:false});
+
+  function resetStick(){
+    input.x = 0; input.y = 0; input.active = false; input.id = null;
+    stick.style.left = "41px";
+    stick.style.top = "41px";
+  }
+
+  function update(dt){
+    player.fireCooldown = Math.max(0, player.fireCooldown-dt);
+    player.dashCooldown = Math.max(0, player.dashCooldown-dt);
+    player.invincible = Math.max(0, player.invincible-dt);
+    shake = Math.max(0, shake-dt*18);
+
+    if(shootHeld) shoot();
+
+    const len = Math.hypot(input.x,input.y);
+    if(len > .08){
+      player.x += input.x * player.speed * dt;
+      player.y += input.y * player.speed * dt;
+      player.angle = Math.atan2(input.y,input.x);
+    }
+    player.x = clamp(player.x, player.r, W-player.r);
+    player.y = clamp(player.y, player.r+50, H-player.r-135);
+
+    for(const b of bullets){
+      b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+    }
+    bullets = bullets.filter(b=>b.life>0 && b.x>-40 && b.x<W+40 && b.y>-40 && b.y<H+40);
+
+    for(const e of enemies){
+      const a = Math.atan2(player.y-e.y, player.x-e.x);
+      e.wobble += dt*5;
+      e.x += Math.cos(a)*e.speed*dt + Math.sin(e.wobble)*12*dt;
+      e.y += Math.sin(a)*e.speed*dt + Math.cos(e.wobble)*12*dt;
+
+      if(Math.hypot(e.x-player.x,e.y-player.y) < e.r + player.r && player.invincible <= 0){
+        player.health -= 14;
+        player.invincible = .55;
+        shake = 10;
+        burst(player.x,player.y,"#fb7185",18);
+      }
+    }
+
+    for(const b of bullets){
+      for(const e of enemies){
+        if(e.hp > 0 && Math.hypot(b.x-e.x,b.y-e.y) < b.r+e.r){
+          b.life = 0;
+          e.hp -= 1;
+          burst(b.x,b.y,"#fbbf24",8);
+          if(e.hp <= 0){
+            score += 10;
+            shake = 4;
+            burst(e.x,e.y,"#fb7185",24);
+            if(Math.random() < .55){
+              coins.push({x:e.x,y:e.y,r:10,life:8});
+            }
+          }
+        }
+      }
+    }
+
+    enemies = enemies.filter(e=>e.hp>0);
+
+    for(const c of coins){
+      c.life -= dt;
+      if(Math.hypot(c.x-player.x,c.y-player.y) < c.r+player.r+6){
+        c.life = 0;
+        score += 5;
+        player.health = Math.min(100, player.health + 8);
+        burst(c.x,c.y,"#34d399",12);
+      }
+    }
+    coins = coins.filter(c=>c.life>0);
+
+    const wanted = 4 + wave * 2;
+    if(enemies.length < wanted && Math.random() < dt * (0.75 + wave*.08)) spawnEnemy();
+
+    const nextWave = 1 + Math.floor(score / 100);
+    if(nextWave !== wave){
+      wave = nextWave;
+      for(let i=0;i<3;i++) spawnEnemy();
+      burst(player.x, player.y, "#38bdf8", 30);
+    }
+
+    for(const p of particles){
+      p.x += p.vx*dt; p.y += p.vy*dt;
+      p.vx *= .94; p.vy *= .94;
+      p.life -= dt;
+    }
+    particles = particles.filter(p=>p.life>0);
+
+    if(player.health <= 0){
+      running = false;
+      finalText.textContent = `Final score: ${score} • Wave ${wave}`;
+      gameOver.style.display = "grid";
+    }
+
+    updateHud();
+  }
+
+  function updateHud(){
+    scoreEl.textContent = score;
+    waveEl.textContent = wave;
+    healthEl.textContent = Math.max(0, Math.ceil(player.health));
+    healthFill.style.width = Math.max(0, player.health) + "%";
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+
+    let ox = 0, oy = 0;
+    if(shake > 0){
+      ox = rand(-shake,shake);
+      oy = rand(-shake,shake);
+    }
+    ctx.save();
+    ctx.translate(ox,oy);
+
+    for(const s of stars){
+      ctx.globalAlpha = s.a;
+      ctx.fillStyle = "#dbeafe";
+      ctx.beginPath();
+      ctx.arc(s.x,s.y,s.s,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const grid = 44;
+    ctx.strokeStyle = "rgba(255,255,255,.045)";
+    ctx.lineWidth = 1;
+    for(let x = -grid; x < W+grid; x += grid){
+      ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    }
+    for(let y = -grid; y < H+grid; y += grid){
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+
+    for(const c of coins){
+      ctx.save();
+      ctx.translate(c.x,c.y);
+      ctx.rotate(performance.now()/350);
+      ctx.fillStyle = "#fbbf24";
+      ctx.shadowColor = "#fbbf24";
+      ctx.shadowBlur = 14;
+      roundedRect(-8,-8,16,16,5,true);
+      ctx.restore();
+    }
+
+    for(const b of bullets){
+      ctx.fillStyle = "#bae6fd";
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    for(const e of enemies){
+      const hpPct = e.hp/e.maxHp;
+      ctx.save();
+      ctx.translate(e.x,e.y);
+      ctx.fillStyle = "#ef4444";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(0,0,e.r,0,Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#fecdd3";
+      ctx.beginPath();
+      ctx.arc(-e.r*.35,-e.r*.18,3,0,Math.PI*2);
+      ctx.arc(e.r*.35,-e.r*.18,3,0,Math.PI*2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      ctx.fillRect(-e.r, -e.r-10, e.r*2, 4);
+      ctx.fillStyle = "#34d399";
+      ctx.fillRect(-e.r, -e.r-10, e.r*2*hpPct, 4);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(player.x,player.y);
+    ctx.rotate(player.angle);
+    ctx.globalAlpha = player.invincible > 0 ? .58 : 1;
+    ctx.fillStyle = "#38bdf8";
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(0,0,player.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath();
+    ctx.moveTo(22,0);
+    ctx.lineTo(5,-8);
+    ctx.lineTo(5,8);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(5,-5,3,0,Math.PI*2);
+    ctx.arc(5,5,3,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    for(const p of particles){
+      ctx.globalAlpha = Math.max(0, p.life / .7);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function roundedRect(x,y,w,h,r,fill){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    if(fill) ctx.fill(); else ctx.stroke();
+  }
+
+  function loop(now){
+    if(!running) return;
+    const dt = Math.min((now-last)/1000, .033);
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  document.addEventListener("gesturestart", e => e.preventDefault());
+  document.addEventListener("touchmove", e => {
+    if(e.target === canvas) e.preventDefault();
+  }, {passive:false});
+})();
+</script>
+</body>
+</html>
